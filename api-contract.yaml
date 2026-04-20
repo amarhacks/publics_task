@@ -1,0 +1,405 @@
+openapi: 3.0.3
+info:
+  title: XYZ CinemaBooking Platform API
+  version: "1.0.0"
+  description: |
+    B2B + B2C online movie ticket booking platform.
+    B2C customers browse movies and book tickets.
+    B2B theatre partners manage shows, seat inventory, and pricing.
+
+servers:
+  - url: https://api.xyzbooking.com/api/v1
+    description: Production
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Shows
+    description: Browse shows and theatre-level show management
+  - name: Bookings
+    description: Ticket booking and cancellation
+  - name: Theatres
+    description: Theatre onboarding and management
+  - name: Movies
+    description: Movie catalogue
+
+paths:
+  # ─────────────────────────────────────────────────────────────
+  # READ SCENARIO 1: Browse theatres showing a movie in a city
+  # ─────────────────────────────────────────────────────────────
+  /shows/theatres:
+    get:
+      tags: [Shows]
+      summary: Browse theatres running a movie in a city on a date
+      operationId: getTheatresByMovieAndCity
+      parameters:
+        - name: movieId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: city
+          in: query
+          required: true
+          schema: { type: string, example: "Mumbai" }
+        - name: date
+          in: query
+          required: true
+          schema: { type: string, format: date, example: "2025-05-01" }
+      responses:
+        "200":
+          description: List of theatres with show timings
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TheatreShowResponse" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ─────────────────────────────────────────────────────────────
+  # READ SCENARIO 2: Offers for city / theatre
+  # ─────────────────────────────────────────────────────────────
+  /shows/offers:
+    get:
+      tags: [Shows]
+      summary: Get active platform offers for a city and optional theatre
+      operationId: getOffers
+      parameters:
+        - name: city
+          in: query
+          required: true
+          schema: { type: string }
+        - name: theatreId
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Active offers list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/OfferResponse" }
+
+  # ─────────────────────────────────────────────────────────────
+  # WRITE SCENARIO: Book tickets
+  # ─────────────────────────────────────────────────────────────
+  /bookings:
+    post:
+      tags: [Bookings]
+      summary: Book movie tickets
+      description: |
+        Automatic discount rules applied:
+        - 50% off on the 3rd ticket in the booking
+        - 20% off for afternoon shows (12:00–16:59)
+      operationId: bookTickets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BookingRequest" }
+      responses:
+        "200":
+          description: Booking created, payment URL returned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookingResponse" }
+        "409":
+          description: Seat already booked or locked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /bookings/bulk:
+    post:
+      tags: [Bookings]
+      summary: Bulk book tickets for multiple shows
+      operationId: bulkBookTickets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkBookingRequest" }
+      responses:
+        "200":
+          description: List of bookings
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BookingResponse" }
+
+  /bookings/bulk-cancel:
+    post:
+      tags: [Bookings]
+      summary: Bulk cancel bookings
+      operationId: bulkCancelBookings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkCancellationRequest" }
+      responses:
+        "200":
+          description: Cancellation summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkCancellationResponse" }
+
+  /bookings/{bookingId}:
+    get:
+      tags: [Bookings]
+      summary: Get booking details
+      operationId: getBooking
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookingResponse" }
+
+    delete:
+      tags: [Bookings]
+      summary: Cancel a booking
+      operationId: cancelBooking
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Booking cancelled with refund info
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CancellationResponse" }
+
+  # ─────────────────────────────────────────────────────────────
+  # WRITE SCENARIOS: Show Management (Theatre B2B)
+  # ─────────────────────────────────────────────────────────────
+  /shows:
+    post:
+      tags: [Shows]
+      summary: "Theatre: Create a show"
+      operationId: createShow
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateShowRequest" }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShowResponse" }
+
+  /shows/{showId}:
+    put:
+      tags: [Shows]
+      summary: "Theatre: Update a show"
+      operationId: updateShow
+      parameters:
+        - name: showId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateShowRequest" }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShowResponse" }
+
+    delete:
+      tags: [Shows]
+      summary: "Theatre: Delete / cancel a show"
+      operationId: deleteShow
+      parameters:
+        - name: showId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "204": { description: Show deleted }
+
+  /shows/{showId}/seats:
+    put:
+      tags: [Shows]
+      summary: "Theatre: Allocate or update seat inventory"
+      operationId: updateSeatInventory
+      parameters:
+        - name: showId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeatInventoryRequest" }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeatInventoryResponse" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  schemas:
+    TheatreShowResponse:
+      type: object
+      properties:
+        theatreId: { type: integer, format: int64 }
+        theatreName: { type: string }
+        address: { type: string }
+        city: { type: string }
+        shows:
+          type: array
+          items:
+            type: object
+            properties:
+              showId: { type: integer, format: int64 }
+              startTime: { type: string, format: date-time }
+              endTime: { type: string, format: date-time }
+              language: { type: string }
+              format: { type: string, enum: [2D, 3D, IMAX] }
+              availableSeats: { type: integer }
+              basePrice: { type: number, format: double }
+
+    OfferResponse:
+      type: object
+      properties:
+        offerId: { type: integer, format: int64 }
+        title: { type: string }
+        description: { type: string }
+        discountType: { type: string, enum: [PERCENTAGE, FLAT] }
+        discountValue: { type: number }
+        validUntil: { type: string, format: date }
+
+    BookingRequest:
+      type: object
+      required: [showId, userId, seatNumbers]
+      properties:
+        showId: { type: integer, format: int64 }
+        userId: { type: string }
+        seatNumbers:
+          type: array
+          items: { type: string }
+          example: ["A1", "A2", "A3"]
+
+    BookingResponse:
+      type: object
+      properties:
+        bookingReference: { type: string, example: "XYZ1A2B3" }
+        showId: { type: integer, format: int64 }
+        movieTitle: { type: string }
+        theatreName: { type: string }
+        showTime: { type: string, format: date-time }
+        seats: { type: array, items: { type: string } }
+        baseAmount: { type: number, format: double }
+        discountAmount: { type: number, format: double }
+        finalAmount: { type: number, format: double }
+        appliedDiscounts: { type: array, items: { type: string } }
+        status: { type: string }
+        paymentUrl: { type: string, format: uri }
+
+    BulkBookingRequest:
+      type: object
+      properties:
+        bookings:
+          type: array
+          items: { $ref: "#/components/schemas/BookingRequest" }
+
+    BulkCancellationRequest:
+      type: object
+      properties:
+        bookingIds: { type: array, items: { type: string } }
+
+    BulkCancellationResponse:
+      type: object
+      properties:
+        cancelled: { type: array, items: { type: string } }
+        failed: { type: array, items: { type: string } }
+
+    CancellationResponse:
+      type: object
+      properties:
+        bookingId: { type: string }
+        status: { type: string }
+        refundAmount: { type: number }
+
+    CreateShowRequest:
+      type: object
+      required: [theatreId, movieId, startTime, screen, language]
+      properties:
+        theatreId: { type: integer, format: int64 }
+        movieId: { type: integer, format: int64 }
+        startTime: { type: string, format: date-time }
+        screen: { type: string }
+        language: { type: string }
+        format: { type: string, enum: [2D, 3D, IMAX] }
+
+    UpdateShowRequest:
+      type: object
+      properties:
+        startTime: { type: string, format: date-time }
+        status: { type: string, enum: [ACTIVE, CANCELLED] }
+        format: { type: string }
+
+    ShowResponse:
+      type: object
+      properties:
+        showId: { type: integer, format: int64 }
+        movieTitle: { type: string }
+        theatreName: { type: string }
+        startTime: { type: string, format: date-time }
+        endTime: { type: string, format: date-time }
+        status: { type: string }
+
+    SeatInventoryRequest:
+      type: object
+      properties:
+        seats:
+          type: array
+          items:
+            type: object
+            properties:
+              seatNumber: { type: string }
+              category: { type: string, enum: [REGULAR, PREMIUM, RECLINER] }
+              price: { type: number }
+
+    SeatInventoryResponse:
+      type: object
+      properties:
+        showId: { type: integer, format: int64 }
+        totalSeatsUpdated: { type: integer }
+        message: { type: string }
+
+    ErrorResponse:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+        timestamp: { type: string, format: date-time }
